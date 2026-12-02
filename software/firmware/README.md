@@ -4,7 +4,7 @@ STM32F042G6 firmware using TinyUSB. The demo targets Windows 11 with a US ANSI k
 
 ## Demo
 
-PEEP appears as `PEEP Keyboard`. An IR burst starts the demo:
+PEEP appears as `PEEP Keyboard` (with a release number on the OTA build). The XIAO remote starts the demo:
 
 1. Opens `griffinfacepalm95.exe` through Windows Search.
 2. Opens Slack, selects Julian Sanders, and sends the configured message.
@@ -12,11 +12,15 @@ PEEP appears as `PEEP Keyboard`. An IR burst starts the demo:
 
 Edit the executable, recipient, message, and URL in [src/app.c](src/app.c) before flashing. Use only on systems you own or have permission to test.
 
-There is no auto-start timer. Once USB HID is ready and the receiver has been idle for 250 ms, PEEP arms. A falling edge on PA1 starts the macro. IR is ignored during playback; afterward, another 250 ms of idle time is required before a new trigger.
+Once USB HID is ready and the receiver has been idle for 250 ms, PEEP arms. It listens for the remote’s long bursts and ignores update packets. After playback, another 250 ms of quiet arms the receiver again.
 
 USB loss, suspend, or a DFU request aborts playback and disarms IR. Held keys are released when USB is available again.
 
-This is a burst trigger, not a packet decoder. There are no command addresses or authentication; another IR remote can trigger it.
+The keyboard trigger uses burst timing. The OTA loader authenticates firmware updates with a per-owner key.
+
+## Infrared firmware updates
+
+The OTA build receives firmware from a XIAO ESP32-C6 while PEEP is powered by a BC1.2 dedicated charging port. First install, key provisioning, sending a release, and checking the installed version are covered in the [IR update guide](ota/README.md).
 
 ## Build
 
@@ -36,7 +40,7 @@ cmake -S software/firmware -B software/firmware/build -G Ninja \
 cmake --build software/firmware/build
 ```
 
-Outputs: `peep.elf`, `peep.bin`, `peep.hex`, and `peep.map`. The linker enforces a 24 KiB flash / 4 KiB RAM budget.
+This builds the USB-only application. Outputs include `peep.elf`, `peep.bin`, `peep.hex`, and `peep.map`. Its linker enforces a 24 KiB flash / 4 KiB RAM budget.
 
 Run native tests with:
 
@@ -50,7 +54,7 @@ Tests cover IR arming, held-low input, duplicate bursts, repeated runs, USB read
 
 ## Flash
 
-The factory USB DFU bootloader is in ROM; only the application is flashed. On macOS, install `dfu-util` with `brew install dfu-util`.
+The STM32 factory USB DFU bootloader is in ROM. These instructions install the USB-only build. To provision an IR-capable board, use the [IR update guide](ota/README.md). On macOS, install `dfu-util` with `brew install dfu-util`.
 
 For the first install or recovery:
 
@@ -67,8 +71,7 @@ For the first install or recovery:
 4. Flash the application:
 
    ```sh
-   dfu-util -a 0 -s 0x08000000:leave \
-     -D software/firmware/build/peep.bin
+   software/firmware/tools/flash.sh software/firmware/build/peep.bin
    ```
 
 5. Unplug PEEP, remove the bridge while unpowered, and reconnect it.
@@ -79,7 +82,7 @@ For later updates, rebuild and run:
 software/firmware/tools/flash.sh
 ```
 
-The script requests DFU mode. The firmware releases keys, erases the first application page from RAM, and resets. The STM32 empty-flash check then selects ROM DFU. If the application won't enumerate, use the physical bridge.
+The script requests DFU mode and writes the image over USB. If the application won't enumerate, use the physical bridge.
 
 Never solder or desolder while powered. Bootloader details: [ST AN2606](https://www.st.com/resource/en/application_note/an2606-stm32-microcontroller-system-memory-boot-mode-stmicroelectronics.pdf) and [ST RM0091](https://www.st.com/resource/en/reference_manual/dm00031936-stm32f0x1stm32f0x2stm32f0x8-advanced-armbased-32bit-mcus-stmicroelectronics.pdf).
 
