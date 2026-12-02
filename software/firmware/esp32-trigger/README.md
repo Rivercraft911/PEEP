@@ -2,6 +2,8 @@
 
 The XIAO ESP32-C6 serves a trigger button on the local Wi-Fi network and sends three 9 ms, 38 kHz IR bursts.
 
+For firmware updates, load the [USB-to-IR sender](../ota/README.md) on the same XIAO and emitter.
+
 PEEP must have USB HID ready and its receiver idle for 250 ms before it accepts a trigger. Bursts during macro playback are ignored.
 
 ## Wiring

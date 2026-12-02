@@ -20,14 +20,14 @@ How small can a useful USB automation device get? PEEP is my attempt to find out
 
 ## Software
 
-An IR burst starts the stored macro. PEEP sends standard USB keyboard reports, ignores IR while the macro runs, then re-arms after 250 ms of idle receiver time. Plugging it in does not start the demo.
+On a computer, PEEP runs the stored keyboard macro when it recognizes the remote’s trigger. It re-arms after playback and 250 ms of quiet.
+
+PEEP can also **update its firmware over infrared**. Install the loader once over USB, then plug PEEP into a dedicated USB charger and aim the XIAO ESP32-C6 sender at the receiver. PEEP authenticates the entire update before installing it. [IR update instructions](software/firmware/ota/README.md)
 
 - [Firmware, build, and flashing instructions](software/firmware/README.md)
 - [XIAO ESP32-C6 Wi-Fi / IR remote](software/firmware/esp32-trigger/README.md)
 - [KiCad project](PCB/peep/peep.kicad_pro) and [PCB setup](PCB/README.md)
 - [BOM and production files](PCB/peep/production/)
-
-There is no Windows companion or packet-upload protocol yet.
 
 The firmware builds and passes native tests.
 
