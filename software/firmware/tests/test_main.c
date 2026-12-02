@@ -7,6 +7,9 @@
 #include "ir_trigger.h"
 #include "macro.h"
 #include "trigger_gate.h"
+#include "../esp32-ota/ir_timing.h"
+
+enum { DEMO_TRIGGER_MS = 93 };
 
 #define CHECK(condition)                                                       \
     do {                                                                       \
@@ -51,7 +54,10 @@ void ir_trigger_init(void)
 
 void ir_trigger_task(uint32_t now_ms, bool allowed)
 {
-    trigger_gate_update(&app_ir_gate, now_ms, allowed, app_ir_line_high, app_ir_edge);
+    if (app_ir_edge) {
+        trigger_gate_edge(&app_ir_gate, now_ms, app_ir_line_high);
+    }
+    trigger_gate_update(&app_ir_gate, now_ms, allowed, app_ir_line_high);
     app_ir_edge = false;
     app_ir_allowed = allowed;
 }
@@ -115,9 +121,17 @@ static bool arm_app(uint32_t now_ms)
 
 static bool fire_app(uint32_t now_ms)
 {
-    app_ir_line_high = false;
-    app_ir_edge = true;
-    app_task(now_ms);
+    for (unsigned mark = 0; mark < 3; ++mark) {
+        app_ir_line_high = false;
+        app_ir_edge = true;
+        app_task(now_ms + 39U * mark);
+        CHECK(app_state() != APP_RUNNING);
+        app_ir_line_high = true;
+        app_ir_edge = true;
+        app_task(now_ms + 39U * mark + 9U);
+        CHECK(app_state() != APP_RUNNING);
+    }
+    app_task(now_ms + DEMO_TRIGGER_MS);
     CHECK(app_state() == APP_RUNNING);
     CHECK(!app_ir_allowed);
     return true;
@@ -204,22 +218,32 @@ static bool test_trigger(void)
 {
     trigger_gate_t gate = {0};
 
-    trigger_gate_update(&gate, 100, true, true, false);
-    trigger_gate_update(&gate, 349, true, true, false);
+    trigger_gate_update(&gate, 100, true, true);
+    trigger_gate_update(&gate, 349, true, true);
     CHECK(!trigger_gate_armed(&gate));
-    trigger_gate_update(&gate, 350, true, true, false);
+    trigger_gate_update(&gate, 350, true, true);
     CHECK(trigger_gate_armed(&gate));
 
-    trigger_gate_update(&gate, 351, true, false, true);
+    trigger_gate_edge(&gate, 351, false);
+    trigger_gate_edge(&gate, 360, true);
+    CHECK(!trigger_gate_take(&gate));
+    trigger_gate_edge(&gate, 390, false);
+    CHECK(!trigger_gate_take(&gate));
+    trigger_gate_edge(&gate, 399, true);
+    trigger_gate_edge(&gate, 429, false);
+    trigger_gate_edge(&gate, 438, true);
+    trigger_gate_update(&gate, 443, true, true);
+    CHECK(!trigger_gate_take(&gate));
+    trigger_gate_update(&gate, 444, true, true);
     CHECK(!trigger_gate_armed(&gate));
     CHECK(trigger_gate_take(&gate));
     CHECK(!trigger_gate_take(&gate));
 
-    trigger_gate_update(&gate, 400, false, true, false);
-    trigger_gate_update(&gate, 700, false, true, false);
+    trigger_gate_update(&gate, 500, false, true);
+    trigger_gate_update(&gate, 700, false, true);
     CHECK(!trigger_gate_armed(&gate));
-    trigger_gate_update(&gate, 701, true, true, false);
-    trigger_gate_update(&gate, 951, true, true, false);
+    trigger_gate_update(&gate, 701, true, true);
+    trigger_gate_update(&gate, 951, true, true);
     CHECK(trigger_gate_armed(&gate));
     return true;
 }
@@ -227,13 +251,21 @@ static bool test_trigger(void)
 static bool test_trigger_wrap(void)
 {
     trigger_gate_t gate = {0};
-    uint32_t start = UINT32_MAX - 100U;
+    uint32_t start = UINT32_MAX - 270U;
 
-    trigger_gate_update(&gate, start, true, true, false);
-    trigger_gate_update(&gate, start + 249U, true, true, false);
+    trigger_gate_update(&gate, start, true, true);
+    trigger_gate_update(&gate, start + 249U, true, true);
     CHECK(!trigger_gate_armed(&gate));
-    trigger_gate_update(&gate, start + 250U, true, true, false);
+    trigger_gate_update(&gate, start + 250U, true, true);
     CHECK(trigger_gate_armed(&gate));
+    trigger_gate_edge(&gate, start + 251U, false);
+    trigger_gate_edge(&gate, start + 260U, true);
+    trigger_gate_edge(&gate, start + 290U, false);
+    trigger_gate_edge(&gate, start + 299U, true);
+    trigger_gate_edge(&gate, start + 329U, false);
+    trigger_gate_edge(&gate, start + 338U, true);
+    trigger_gate_update(&gate, start + 344U, true, true);
+    CHECK(trigger_gate_take(&gate));
     return true;
 }
 
@@ -241,27 +273,83 @@ static bool test_trigger_quiet_time(void)
 {
     trigger_gate_t gate = {0};
 
-    trigger_gate_update(&gate, 0, true, true, false);
-    trigger_gate_update(&gate, 250, true, true, true);
+    trigger_gate_update(&gate, 0, true, true);
+    trigger_gate_edge(&gate, 250, false);
+    trigger_gate_update(&gate, 250, true, false);
     CHECK(!trigger_gate_armed(&gate));
-    trigger_gate_update(&gate, 251, true, true, false);
-    trigger_gate_update(&gate, 500, true, true, false);
+    trigger_gate_edge(&gate, 251, true);
+    trigger_gate_update(&gate, 500, true, true);
     CHECK(!trigger_gate_armed(&gate));
-    trigger_gate_update(&gate, 501, true, true, false);
+    trigger_gate_update(&gate, 501, true, true);
     CHECK(trigger_gate_armed(&gate));
 
-    trigger_gate_update(&gate, 502, true, false, true);
-    trigger_gate_update(&gate, 503, true, true, true);
-    CHECK(trigger_gate_take(&gate));
-    CHECK(!trigger_gate_take(&gate));
-    trigger_gate_update(&gate, 504, true, true, false);
-    trigger_gate_update(&gate, 753, true, true, false);
+    trigger_gate_edge(&gate, 502, false);
+    trigger_gate_edge(&gate, 503, true);
+    trigger_gate_edge(&gate, 504, false);
+    trigger_gate_edge(&gate, 504, true);
     CHECK(!trigger_gate_armed(&gate));
-    trigger_gate_update(&gate, 754, true, true, false);
+    CHECK(!trigger_gate_take(&gate));
+    trigger_gate_update(&gate, 753, true, true);
+    CHECK(!trigger_gate_armed(&gate));
+    trigger_gate_update(&gate, 754, true, true);
     CHECK(trigger_gate_armed(&gate));
-    trigger_gate_update(&gate, 755, false, false, true);
+    trigger_gate_edge(&gate, 755, false);
+    trigger_gate_update(&gate, 756, false, false);
+    trigger_gate_edge(&gate, 764, true);
     CHECK(!trigger_gate_armed(&gate));
     CHECK(!trigger_gate_take(&gate));
+    return true;
+}
+
+static bool test_trigger_ota_records(void)
+{
+    trigger_gate_t gate = {0};
+    uint32_t time_us = 300000U;
+
+    trigger_gate_update(&gate, 0, true, true);
+    trigger_gate_update(&gate, 250, true, true);
+    CHECK(trigger_gate_armed(&gate));
+
+    /* A stray isolated edge in cadence with the lead mark still cannot trigger. */
+    trigger_gate_edge(&gate, 265, false);
+    trigger_gate_edge(&gate, 265, true);
+
+    for (unsigned record = 0; record < 3U; ++record) {
+        for (unsigned mark = 0; mark < IR_WIRE_RECORD_BITS + 2U; ++mark) {
+            trigger_gate_edge(&gate, time_us / 1000U, false);
+            CHECK(!trigger_gate_take(&gate));
+            trigger_gate_edge(&gate, (time_us + IR_WIRE_MARK_US) / 1000U, true);
+            CHECK(!trigger_gate_take(&gate));
+            if (mark == 0U) {
+                time_us += IR_WIRE_SYNC_US;
+            } else if (mark <= IR_WIRE_RECORD_BITS) {
+                time_us += ir_wire_bit_interval(0xa5U, (mark - 1U) % 8U);
+            }
+        }
+
+        /* The long manifest gap can rearm the app before the next short mark. */
+        time_us += IR_WIRE_MARK_US + 1000U *
+                   (record == 0U ? IR_WIRE_MANIFEST_GUARD_MS : IR_WIRE_RECORD_GUARD_MS);
+        trigger_gate_update(&gate, time_us / 1000U, true, true);
+        CHECK(trigger_gate_armed(&gate) == (record == 0U));
+    }
+    return true;
+}
+
+static bool test_trigger_clipped_marks(void)
+{
+    trigger_gate_t gate = {0};
+
+    trigger_gate_update(&gate, 0, true, true);
+    trigger_gate_update(&gate, 250, true, true);
+    trigger_gate_edge(&gate, 251, false);
+    trigger_gate_edge(&gate, 251, true);
+    trigger_gate_edge(&gate, 290, false);
+    trigger_gate_edge(&gate, 291, true);
+    trigger_gate_edge(&gate, 329, false);
+    trigger_gate_edge(&gate, 329, true);
+    trigger_gate_update(&gate, 335, true, true);
+    CHECK(trigger_gate_take(&gate));
     return true;
 }
 
@@ -373,6 +461,7 @@ static bool test_ir_launch(void)
     CHECK(app_state() == APP_ARMED);
     CHECK(app_report_count == 0);
     CHECK(fire_app(now));
+    now += DEMO_TRIGGER_MS;
 
     app_ir_line_high = true;
     while (app_state() == APP_RUNNING && now < 240000U) {
@@ -452,30 +541,31 @@ static bool test_ir_usb_loss(void)
 {
     CHECK(arm_app(100));
     CHECK(fire_app(351));
-    app_task(352);
-    app_task(353);
+    app_task(351U + DEMO_TRIGGER_MS + 1U);
+    app_task(351U + DEMO_TRIGGER_MS + 2U);
     CHECK(app_report_count == 1);
     CHECK(app_release_count == 0);
 
     app_usb_mounted = false;
+    app_ir_line_high = false;
     app_ir_edge = true;
-    app_task(354);
+    app_task(351U + DEMO_TRIGGER_MS + 3U);
     CHECK(app_state() == APP_WAIT_USB);
     CHECK(!app_ir_allowed);
     CHECK(!ir_trigger_take());
     CHECK(app_release_count == 0);
 
     app_usb_mounted = true;
-    app_task(400);
+    app_task(450);
     CHECK(app_state() == APP_REARM);
     CHECK(app_release_count == 1);
     CHECK(app_report_count == 2);
 
     app_ir_line_high = true;
-    app_task(401);
-    app_task(650);
+    app_task(451);
+    app_task(700);
     CHECK(app_state() == APP_REARM);
-    app_task(651);
+    app_task(701);
     CHECK(app_state() == APP_ARMED);
     CHECK(app_report_count == 2);
     return true;
@@ -494,15 +584,15 @@ static bool test_ir_abort(void)
 
     CHECK(arm_app(0));
     CHECK(fire_app(251));
-    app_task(252);
-    app_task(253);
+    app_task(251U + DEMO_TRIGGER_MS + 1U);
+    app_task(251U + DEMO_TRIGGER_MS + 2U);
     CHECK(app_report_count == 1);
     app_ir_edge = true;
     app_abort();
     CHECK(app_state() == APP_WAIT_USB);
     CHECK(!app_ir_allowed);
     CHECK(!ir_trigger_take());
-    app_task(254);
+    app_task(251U + DEMO_TRIGGER_MS + 3U);
     CHECK(app_release_count == 1);
     CHECK(app_state() == APP_REARM);
     CHECK(app_report_count == 2);
@@ -515,8 +605,8 @@ static bool test_ir_wrap(void)
 
     CHECK(arm_app(start));
     CHECK(fire_app(start + 251U));
-    app_task(start + 252U);
-    app_task(start + 253U);
+    app_task(start + 251U + DEMO_TRIGGER_MS + 1U);
+    app_task(start + 251U + DEMO_TRIGGER_MS + 2U);
     CHECK(app_report_count == 1);
     return true;
 }
@@ -528,6 +618,8 @@ int main(void)
         test_trigger,
         test_trigger_wrap,
         test_trigger_quiet_time,
+        test_trigger_ota_records,
+        test_trigger_clipped_marks,
         test_macro_sequence,
         test_macro_wrap,
         test_usb_loss,
