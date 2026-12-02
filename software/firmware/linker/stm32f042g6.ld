@@ -4,10 +4,16 @@ _estack = ORIGIN(RAM) + LENGTH(RAM);
 _Min_Heap_Size = 0;
 _Min_Stack_Size = 1024;
 
+_flash_origin = DEFINED(__ota_application) ? 0x08001800 : 0x08000000;
+_flash_length = DEFINED(__ota_loader) ? 0x17d8 : (DEFINED(__ota_application) ? 12K : 24K);
+_ram_origin = (DEFINED(__ota_loader) || DEFINED(__ota_application)) ? 0x200000d0 : 0x20000000;
+__ota_owner_key = 0x080017e0;
+
 MEMORY
 {
-  FLASH (rx)  : ORIGIN = 0x08000000, LENGTH = 32K
-  RAM   (xrw) : ORIGIN = 0x20000000, LENGTH = 6K
+  FLASH (rx)  : ORIGIN = _flash_origin, LENGTH = _flash_length
+  LOADER_ID (r) : ORIGIN = 0x080017d8, LENGTH = 8
+  RAM   (xrw) : ORIGIN = _ram_origin, LENGTH = 0x20001800 - _ram_origin
 }
 
 PHDRS
@@ -15,10 +21,15 @@ PHDRS
   flash PT_LOAD FLAGS(5);
   ramfunc PT_LOAD FLAGS(5);
   ram PT_LOAD FLAGS(6);
+  loader_id PT_LOAD FLAGS(4);
 }
 
 SECTIONS
 {
+  /* Keep the relocated SRAM vectors and release out of startup's RAM ranges. */
+  __ram_vectors = 0x20000000;
+  __boot_release = 0x200000c0;
+
   .isr_vector :
   {
     . = ALIGN(4);
@@ -86,7 +97,6 @@ SECTIONS
   {
     . = ALIGN(4);
     _sdata = .;
-    *(.ramfunc)
     *(.ramfunc*)
     . = ALIGN(4);
   } > RAM AT > FLASH :ramfunc
@@ -94,13 +104,16 @@ SECTIONS
   .data :
   {
     . = ALIGN(4);
+    _data_start = .;
     *(.data)
     *(.data*)
+    /* Keep a flash load address for objcopy's gap fill on an empty .data. */
+    . = MAX(., _data_start + 4);
     . = ALIGN(4);
     _edata = .;
   } > RAM AT > FLASH :ram
 
-  _sidata = LOADADDR(.ramfunc);
+  _sidata = SIZEOF(.ramfunc) ? LOADADDR(.ramfunc) : LOADADDR(.data);
 
   .bss (NOLOAD) :
   {
@@ -127,8 +140,15 @@ SECTIONS
   } > RAM :NONE
 
   _flash_used_end = LOADADDR(.data) + SIZEOF(.data);
-  ASSERT((_flash_used_end - ORIGIN(FLASH)) <= 24K, "flash budget exceeded")
-  ASSERT((_ram_used_end - ORIGIN(RAM)) <= 4K, "RAM budget exceeded")
+  ASSERT(_flash_used_end <= ORIGIN(FLASH) + LENGTH(FLASH), "flash budget exceeded")
+  ASSERT(_ram_used_end <= 0x20001000, "RAM budget exceeded")
+  ASSERT(SIZEOF(.isr_vector) == 0xc0, "STM32F042 vector table size changed")
+
+  .ota_identity :
+  {
+    KEEP(*(.ota_identity))
+  } > LOADER_ID :loader_id
+  ASSERT(!DEFINED(__ota_loader) || SIZEOF(.ota_identity) == LENGTH(LOADER_ID), "missing OTA loader identity")
 
   /DISCARD/ :
   {

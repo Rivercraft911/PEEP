@@ -11,7 +11,11 @@
 
 #define CFG_TUD_HID 1
 #define CFG_TUD_HID_EP_BUFSIZE 8
+#ifdef PEEP_OTA_APPLICATION
+#define CFG_TUD_DFU_RUNTIME 0
+#else
 #define CFG_TUD_DFU_RUNTIME 1
+#endif
 #define CFG_TUD_CDC 0
 #define CFG_TUD_MSC 0
 #define CFG_TUD_MIDI 0

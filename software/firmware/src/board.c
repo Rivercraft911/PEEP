@@ -39,7 +39,8 @@ uint32_t board_millis(void)
     return ticks;
 }
 
-/* Run from RAM while erasing the first flash page to force ROM boot on reset. */
+#ifndef PEEP_OTA_APPLICATION
+/* The stock single-image build relies on the ROM's empty-flash check. */
 __attribute__((section(".ramfunc"), noinline)) void board_enter_bootloader(void)
 {
     __disable_irq();
@@ -71,6 +72,7 @@ __attribute__((section(".ramfunc"), noinline)) void board_enter_bootloader(void)
         __NOP();
     }
 }
+#endif
 
 uint32_t tusb_time_millis_api(void)
 {

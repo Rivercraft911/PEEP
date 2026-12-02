@@ -5,6 +5,8 @@
 
 void board_init(void);
 uint32_t board_millis(void);
+#ifndef PEEP_OTA_APPLICATION
 __attribute__((noreturn)) void board_enter_bootloader(void);
+#endif
 
 #endif
